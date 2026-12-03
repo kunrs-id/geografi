@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geografi 3D dari Koordinat</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#dde6ee;--pn:#fbfcfd;--ln:#c4d0db;--tx:#1b2733;--mt:#5b6b7a;--ac:#1f6fb2}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+#v{position:fixed;inset:0}
+#p{position:fixed;top:12px;left:12px;width:300px;max-height:calc(100% - 24px);overflow:auto;background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:16px;z-index:2}
+h1{font-size:18px;margin:0 0 4px;font-weight:600}
+.sub{color:var(--mt);font-size:12px;margin:0 0 8px}
+label{display:block;color:var(--mt);font-size:12px;margin:12px 0 4px}
+input[type=text],select{width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--ln);background:#fff;color:var(--tx);font:inherit}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button{width:100%;margin-top:12px;padding:10px;border:0;border-radius:6px;background:var(--ac);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+fieldset{border:1px solid var(--ln);border-radius:6px;margin:14px 0 0;padding:4px 12px 8px}
+legend{color:var(--mt);font-size:12px;padding:0 4px}
+.c{display:flex;gap:8px;align-items:center;margin:6px 0;color:var(--tx);font-size:14px}
+.c input{margin:0}
+.c.off{opacity:.5}
+#s{margin-top:12px;font-size:12px;color:var(--ac);min-height:2.8em}
+#i{font-size:12px;color:var(--mt)}
+.at{display:block;margin-top:8px;font-size:11px;color:var(--mt)}
+#p.hide{display:none}
+#tp{position:fixed;z-index:3;pointer-events:none;display:none;padding:4px 8px;border-radius:6px;background:var(--pn);border:1px solid var(--ln);font-size:12px}
+button.alt{background:#fff;color:var(--ac);border:1px solid var(--ac);margin-top:8px}
+#cp{position:fixed;right:12px;bottom:12px;z-index:1;width:132px;padding:6px 6px 4px;background:rgba(251,252,253,.9);border:1px solid var(--ln);border-radius:10px;text-align:center;pointer-events:none;line-height:1.25}
+#cp svg{display:block;width:100%;height:auto}
+#cp .cl{font-size:10px;color:var(--mt)}
+#cd{font-size:13px;font-weight:600;white-space:nowrap}
+@media(max-width:600px){#cp{width:104px}}
+#mt{position:fixed;top:12px;right:12px;z-index:3;width:auto;margin:0;padding:8px 14px;background:var(--pn);color:var(--tx);border:1px solid var(--ln)}
+@media(max-width:600px){#p{top:60px;width:calc(100% - 24px);max-height:calc(100% - 72px)}}
+</style>
+</head>
+<body>
+<div id="v"></div>
+<button id="mt" type="button" aria-expanded="true" aria-controls="p">Tutup menu</button>
+<div id="tp"></div>
+<div id="cp" aria-label="Kompas arah pandang"><svg viewBox="0 0 140 140"><g id="rose"></g><path d="M70 1L63 12H77Z" fill="#c62828"/></svg><div class="cl">Menghadap</div><div id="cd">0° U</div></div>
+<div id="p">
+  <h1>Geografi 3D</h1>
+  <p class="sub">Relief tanah, sungai, dan kedalaman laut di sekitar satu titik.</p>
+  <label for="k">Koordinat (lintang, bujur)</label>
+  <input id="k" type="text" value="-7.5407, 110.4457" autocomplete="off">
+  <label for="r">Radius</label>
+  <select id="r"><option value="1">1 km</option><option value="10" selected>10 km</option><option value="100">100 km</option></select>
+  <button id="go">Tampilkan</button>
+  <fieldset><legend>Unduh</legend>
+    <button id="dl" type="button" class="alt">Gambar (PNG)</button>
+    <button id="dg" type="button" class="alt">Model 3D (.glb) untuk Blender dan lainnya</button>
+    <button id="do" type="button" class="alt">Model 3D (.obj + tekstur, zip)</button>
+    <button id="dt" type="button" class="alt">Data ketinggian (GeoTIFF) untuk QGIS/ArcGIS</button>
+  </fieldset>
+  <fieldset><legend>Tampilan</legend>
+    <label class="c"><input type="checkbox" id="lt" checked> Tanah (warna ketinggian)</label>
+    <label class="c"><input type="checkbox" id="ls" checked> Sungai, laut, dan air</label>
+    <label class="c"><input type="checkbox" id="lk" checked> Ketinggian (meter)</label>
+    <label class="c"><input type="checkbox" id="ld" checked> Kedalaman laut (meter)</label>
+    <label class="c"><input type="checkbox" id="lc" checked> Mata angin (derajat)</label>
+    <span class="at">Arahkan kursor atau ketuk peta untuk melihat nilainya.</span>
+  </fieldset>
+  <fieldset><legend>Disembunyikan, centang untuk menampilkan</legend>
+    <label class="c"><input type="checkbox" id="lj"> Jalan</label>
+    <label class="c off" id="bl"><input type="checkbox" id="lb" disabled> Bangunan (hanya radius 1 km)</label>
+  </fieldset>
+  <label for="ex">Skala tinggi: <span id="ev"></span>×</label>
+  <input type="range" id="ex" min="1" max="20" step="0.5" value="3" style="width:100%">
+  <div id="s"></div>
+  <div id="i"></div>
+  <span class="at">Data: AWS Terrain Tiles dan © OpenStreetMap contributors. Perlu koneksi internet. Seret untuk memutar, scroll untuk zoom, klik kanan untuk menggeser.</span>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/OBJExporter.js"></script>
+<script>
+const $=id=>document.getElementById(id), st=t=>$('s').textContent=t;
+const S=2048, N=257;
+let R=10,Rm,bb,elev,emin,emax,mesh,tex,ctx,ov={},gen=0,water,mark,ctr;
+
+// ---------- Scene ----------
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xdde6ee);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputEncoding=THREE.sRGBEncoding;
+$('v').appendChild(renderer.domElement);
+const cam=new THREE.PerspectiveCamera(50,1,1,1e6);
+const ctl=new THREE.OrbitControls(cam,renderer.domElement);
+ctl.enableDamping=true; ctl.maxPolarAngle=Math.PI/2-0.02;
+scene.add(new THREE.HemisphereLight(0xffffff,0x8899aa,0.65));
+const sun=new THREE.DirectionalLight(0xffffff,0.85); scene.add(sun);
+function rs(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',rs); rs();
+// Kompas: arah pandang kamera (0° = Utara, searah jarum jam)
+const rose=$('rose'),cd=$('cd'),DIR=['U','TL','T','TG','S','BD','B','BL'];
+let lastB=-1;
+(function(){
+  const NS='http://www.w3.org/2000/svg',pt=(r,d)=>[70+r*Math.sin(d*Math.PI/180),70-r*Math.cos(d*Math.PI/180)];
+  const el=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;rose.appendChild(e)};
+  el('circle',{cx:70,cy:70,r:60,fill:'#fff',stroke:'#c4d0db','stroke-width':1.5});
+  for(let d=0;d<360;d+=10){
+    const big=d%30===0,a=pt(big?50:54,d),b=pt(58,d);
+    el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#5b6b7a','stroke-width':big?1.4:.8});
+    if(big){const q=pt(41,d);el('text',{x:q[0],y:q[1]+2.5,'font-size':8,'text-anchor':'middle',fill:'#5b6b7a',transform:`rotate(${d} ${q[0]} ${q[1]})`},d)}
+  }
+  DIR.forEach((n,i)=>{
+    const d=i*45,q=pt(25,d),c=i%2===0;
+    el('text',{x:q[0],y:q[1]+(c?5:3),'font-size':c?14:8,'font-weight':c?700:400,'text-anchor':'middle',fill:i===0?'#c62828':c?'#1b2733':'#5b6b7a',transform:`rotate(${d} ${q[0]} ${q[1]})`},n);
+  });
+})();
+function compass(){
+  const b=((-ctl.getAzimuthalAngle()*180/Math.PI)%360+360)%360,r=Math.round(b);
+  if(r===lastB)return;lastB=r;
+  rose.setAttribute('transform',`rotate(${-b} 70 70)`);
+  cd.textContent=`${r%360}° ${DIR[Math.round(b/45)%8]}`;
+}
+(function loop(){requestAnimationFrame(loop);ctl.update();compass();renderer.render(scene,cam)})();
+
+// ---------- Elevasi (AWS Terrarium tiles) ----------
+const tx=(lon,z)=>(lon+180)/360*2**z;
+const ty=(lat,z)=>{const r=lat*Math.PI/180;return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z};
+const loadImg=u=>new Promise((ok,no)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>ok(im);im.onerror=()=>no(new Error('tile elevasi gagal dimuat, periksa koneksi internet'));im.src=u});
+
+async function getDEM(){
+  const z=R==1?15:R==10?13:10;
+  const x0=Math.floor(tx(bb.w,z)),x1=Math.floor(tx(bb.e,z)),y0=Math.floor(ty(bb.n,z)),y1=Math.floor(ty(bb.s,z));
+  const W=(x1-x0+1)*256,H=(y1-y0+1)*256,tot=(x1-x0+1)*(y1-y0+1);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  let d=0,jobs=[];
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)
+    jobs.push(loadImg(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`).then(im=>{g.drawImage(im,(x-x0)*256,(y-y0)*256);st(`Memuat elevasi ${++d}/${tot}…`)}));
+  await Promise.all(jobs);
+  const p=g.getImageData(0,0,W,H).data,e=new Float32Array(W*H);
+  for(let i=0;i<e.length;i++)e[i]=p[i*4]*256+p[i*4+1]+p[i*4+2]/256-32768;
+  const smp=(lat,lon)=>{
+    const X=(tx(lon,z)-x0)*256-.5,Y=(ty(lat,z)-y0)*256-.5;
+    const i=Math.max(0,Math.min(W-2,Math.floor(X))),j=Math.max(0,Math.min(H-2,Math.floor(Y)));
+    const fx=Math.max(0,Math.min(1,X-i)),fy=Math.max(0,Math.min(1,Y-j)),k=j*W+i;
+    return (e[k]*(1-fx)+e[k+1]*fx)*(1-fy)+(e[k+W]*(1-fx)+e[k+W+1]*fx)*fy;
+  };
+  const out=new Float32Array(N*N);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++)
+    out[j*N+i]=smp(bb.n-(bb.n-bb.s)*j/(N-1),bb.w+(bb.e-bb.w)*i/(N-1));
+  return out;
+}
+
+// ---------- OpenStreetMap (Overpass) ----------
+const EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+async function op(q){
+  let err;
+  for(const u of EP){
+    try{
+      const c=new AbortController(),t=setTimeout(()=>c.abort(),60000);
+      const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:c.signal});
+      clearTimeout(t); if(!r.ok)throw new Error('HTTP '+r.status);
+      return (await r.json()).elements.filter(e=>e.geometry);
+    }catch(e){err=e}
+  }
+  throw err;
+}
+const BB=()=>`(${bb.s},${bb.w},${bb.n},${bb.e})`;
+const Q={
+  w:()=>`[out:json][timeout:50];(way["waterway"~"^(river|canal|riverbank${R<=10?'|stream':''})$"]${BB()};way["natural"="water"]${BB()};);out geom qt;`,
+  j:()=>`[out:json][timeout:50];way["highway"${R==1?'':'~"^(motorway|trunk|primary|secondary'+(R==10?'|tertiary':'')+')$"'}]${BB()};out geom qt;`,
+  b:()=>`[out:json][timeout:50];way["building"]${BB()};out geom qt;`
+};
+const IDS={w:'ls',j:'lj',b:'lb'};
+async function ensure(){
+  if(!elev)return;
+  const my=gen; let bad=false;
+  for(const k of ['w','j','b']){
+    if($(IDS[k]).checked&&ov[k]===undefined){
+      ov[k]=null; st('Memuat data OpenStreetMap…');
+      try{const r=await op(Q[k]()); if(my!==gen)return; ov[k]=r}
+      catch(e){ov[k]=undefined;$(IDS[k]).checked=false;bad=true;st('Data OpenStreetMap gagal dimuat ('+e.message+'). Centang lagi untuk mencoba ulang.')}
+    }
+  }
+  paint(); if(!bad)st('');
+}
+
+// ---------- Tekstur ----------
+function ramp(t){
+  const s=[[0,[47,125,58]],[.25,[139,176,74]],[.5,[212,195,106]],[.75,[160,122,79]],[1,[242,239,232]]];
+  for(let i=1;i<s.length;i++)if(t<=s[i][0]){const a=s[i-1],b=s[i],f=(t-a[0])/(b[0]-a[0]);return a[1].map((v,k)=>v+(b[1][k]-v)*f)}
+  return s[4][1];
+}
+function base(){
+  const c=document.createElement('canvas');c.width=c.height=N;
+  const g=c.getContext('2d'),im=g.createImageData(N,N);
+  const hy=$('lt').checked,wt=$('ls').checked,lo=Math.max(emin,0),sp=Math.max(emax-lo,1),md=Math.max(-emin,1);
+  for(let i=0;i<N*N;i++){
+    const e=elev[i];let col;
+    if(e<=0){
+      if(wt){const t=Math.pow(Math.min(1,-e/md),.6);col=[115-105*t,196-158*t,214-122*t]}
+      else col=[170,165,150];
+    }
+    else if(hy)col=ramp(Math.min(1,Math.max(0,(e-lo)/sp)));
+    else col=[198,198,192];
+    im.data.set([col[0],col[1],col[2],255],i*4);
+  }
+  g.putImageData(im,0,0);return c;
+}
+const P=(la,lo)=>[(lo-bb.w)/(bb.e-bb.w)*S,(bb.n-la)/(bb.n-bb.s)*S];
+function path(w,close){
+  ctx.beginPath();
+  w.geometry.forEach((p,i)=>{const[x,y]=P(p.lat,p.lon);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});
+  if(close)ctx.closePath();
+}
+function paint(){
+  ctx.imageSmoothingEnabled=true; ctx.drawImage(base(),0,0,S,S);
+  ctx.lineJoin=ctx.lineCap='round';
+  const k=R==1?1.6:R==10?1.2:1;
+  if($('ls').checked&&ov.w){
+    ctx.fillStyle=ctx.strokeStyle='#3b8fd9';
+    for(const w of ov.w){
+      const t=w.tags||{},g=w.geometry,cl=g.length>3&&g[0].lat===g[g.length-1].lat&&g[0].lon===g[g.length-1].lon;
+      if(t.waterway&&t.waterway!=='riverbank'){ctx.lineWidth=({river:5,canal:3.5,stream:2.2}[t.waterway]||2)*k;path(w);ctx.stroke()}
+      else if(cl){path(w,1);ctx.fill()}
+    }
+  }
+  if($('lj').checked&&ov.j){
+    for(const w of ov.j){
+      const big=/motorway|trunk|primary/.test(w.tags.highway);
+      ctx.strokeStyle=big?'#e8902a':'#f4f4f4';ctx.lineWidth=(big?3.5:2)*k*(R==1?1:.8);path(w);ctx.stroke();
+    }
+  }
+  if($('lb').checked&&ov.b&&R==1){ctx.fillStyle='#b35c44';for(const w of ov.b){path(w,1);ctx.fill()}}
+  tex.needsUpdate=true;if(water)water.visible=$('ls').checked;
+}
+
+// ---------- Mesh 3D ----------
+function build(){
+  if(mesh){scene.remove(mesh,water,mark);mesh.geometry.dispose();mesh.material.dispose();tex.dispose();water.geometry.dispose();water.material.dispose()}
+  const cvs=document.createElement('canvas');cvs.width=cvs.height=S;ctx=cvs.getContext('2d');
+  tex=new THREE.CanvasTexture(cvs);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+  const geo=new THREE.PlaneGeometry(2*Rm,2*Rm,N-1,N-1);geo.rotateX(-Math.PI/2);
+  mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:tex,roughness:1,metalness:0}));
+  water=new THREE.Mesh(new THREE.PlaneGeometry(2*Rm,2*Rm).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x2f86d6,transparent:true,opacity:.42,depthWrite:false}));
+  const mr=Rm*.012;mark=new THREE.Group();mark.userData.r=mr;
+  mark.add(new THREE.Mesh(new THREE.SphereGeometry(mr,24,16),new THREE.MeshBasicMaterial({color:0x1e6fff})));
+  mark.add(new THREE.Mesh(new THREE.SphereGeometry(mr*1.35,24,16),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.BackSide})));
+  mesh.name='Terrain';water.name='Air';mark.name='Titik koordinat';scene.add(mesh,water,mark); height();
+  cam.near=Rm/500;cam.far=Rm*30;cam.updateProjectionMatrix();
+  cam.position.set(0,Rm*1.0,Rm*1.7);ctl.target.set(0,0,0);ctl.update();
+  sun.position.set(-Rm,Rm*1.2,Rm*.6);
+}
+function height(){
+  const ex=+$('ex').value,p=mesh.geometry.attributes.position;
+  for(let i=0;i<N*N;i++)p.setY(i,elev[i]*ex);
+  mark.position.set(0,Math.max(elev[(N>>1)*N+(N>>1)],0)*ex+mark.userData.r*.6,0);
+  p.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingSphere();
+  $('ev').textContent=ex;
+}
+
+// ---------- Alur utama ----------
+async function load(){
+  const m=$('k').value.match(/-?\d+(?:\.\d+)?/g);
+  if(!m||m.length<2)return st('Isi koordinat dengan format lintang, bujur. Contoh: -7.5407, 110.4457');
+  const la=parseFloat(m[0]),lo=parseFloat(m[1]);
+  if(Math.abs(la)>80||Math.abs(lo)>180)return st('Koordinat di luar jangkauan. Lintang maksimal ±80°, bujur ±180°.');
+  const my=++gen;
+  $('go').disabled=true;R=+$('r').value;Rm=R*1000;ov={};
+  $('lb').disabled=R!==1;$('bl').classList.toggle('off',R!==1);if(R!==1)$('lb').checked=false;
+  const dl=Rm/110574,dn=Rm/(111320*Math.cos(la*Math.PI/180));
+  bb={s:la-dl,n:la+dl,w:lo-dn,e:lo+dn};ctr={la:la.toFixed(4),lo:lo.toFixed(4)};
+  try{
+    st('Memuat elevasi…');
+    const e=await getDEM();if(my!==gen)return;
+    elev=e;emin=Infinity;emax=-Infinity;
+    for(const v of e){if(v<emin)emin=v;if(v>emax)emax=v}
+    const rel=emax-emin;
+    $('ex').value=Math.min(20,Math.max(1,Math.round(0.06*2*Rm/Math.max(rel,1)*2)/2));
+    build();
+    $('i').textContent=`Tertinggi ${Math.round(Math.max(emax,0))} m${emin<0?', terdalam '+Math.round(-emin)+' m':''}. Area ${2*R} × ${2*R} km.`;
+    await ensure();
+    if(my===gen&&matchMedia('(max-width:600px)').matches&&!$('s').textContent)menu(false);
+  }catch(err){if(my===gen)st('Gagal: '+err.message)}
+  finally{if(my===gen)$('go').disabled=false}
+}
+function menu(show){
+  $('p').classList.toggle('hide',!show);
+  $('mt').textContent=show?'Tutup menu':'Buka menu';
+  $('mt').setAttribute('aria-expanded',show);
+}
+$('mt').onclick=()=>menu($('p').classList.contains('hide'));
+renderer.domElement.style.touchAction='none';
+const rc=new THREE.Raycaster(),mv=new THREE.Vector2(),tp=$('tp'),cvEl=renderer.domElement;
+let wait=false,dn=null;
+function probe(cx,cy){
+  if(!mesh)return;
+  const r=cvEl.getBoundingClientRect();
+  mv.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);
+  rc.setFromCamera(mv,cam);
+  const h=rc.intersectObject(mesh)[0];
+  tp.style.display='none';
+  if(!h)return;
+  const i=Math.round((h.point.x+Rm)/(2*Rm)*(N-1)),j=Math.round((h.point.z+Rm)/(2*Rm)*(N-1)),e=elev[j*N+i];
+  let t='';
+  if(e>0&&$('lk').checked)t=`Ketinggian ${Math.round(e)} m`;
+  else if(e<=0&&$('ld').checked)t=e<-0.5?`Kedalaman ${Math.round(-e)} m`:'Permukaan laut (0 m)';
+  if(!t)return;
+  tp.textContent=t;tp.style.display='block';
+  tp.style.left=Math.min(cx+14,innerWidth-170)+'px';tp.style.top=(cy+14)+'px';
+}
+cvEl.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||wait||e.buttons)return;wait=true;requestAnimationFrame(()=>{wait=false;probe(e.clientX,e.clientY)})});
+cvEl.addEventListener('pointerleave',()=>tp.style.display='none');
+cvEl.addEventListener('pointerdown',e=>{dn=[e.clientX,e.clientY];tp.style.display='none'});
+cvEl.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse'&&dn&&Math.hypot(e.clientX-dn[0],e.clientY-dn[1])<8)probe(e.clientX,e.clientY)});
+$('dl').onclick=()=>{
+  if(!mesh)return;
+  renderer.render(scene,cam);
+  const a=document.createElement('a');
+  a.href=cvEl.toDataURL('image/png');a.download=`geografi-3d_${ctr.la}_${ctr.lo}_${R}km.png`;a.click();
+};
+/*EXPORT*/
+const base0=()=>`geografi-3d_${ctr.la}_${ctr.lo}_${R}km`;
+function save(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function geotiff(){ // GeoTIFF float32 WGS84 (EPSG:4326), meter; laut bernilai negatif
+  const w=N,h=N,n=13,sc=8+2+n*12+4,L=true;
+  const E=[[256,4,1,w],[257,4,1,h],[258,3,1,32],[259,3,1,1],[262,3,1,1],[273,4,1,sc+104],[277,3,1,1],[278,4,1,h],[279,4,1,w*h*4],[339,3,1,3],[33550,12,3,sc],[33922,12,6,sc+24],[34735,3,16,sc+72]];
+  const b=new ArrayBuffer(sc+104+w*h*4),d=new DataView(b);
+  d.setUint16(0,0x4949,L);d.setUint16(2,42,L);d.setUint32(4,8,L);d.setUint16(8,n,L);
+  E.forEach((e,i)=>{const o=10+i*12;d.setUint16(o,e[0],L);d.setUint16(o+2,e[1],L);d.setUint32(o+4,e[2],L);(e[1]==3&&e[2]==1)?d.setUint16(o+8,e[3],L):d.setUint32(o+8,e[3],L)});
+  [(bb.e-bb.w)/(N-1),(bb.n-bb.s)/(N-1),0,0,0,0,bb.w,bb.n,0].forEach((v,i)=>d.setFloat64(sc+i*8,v,L));
+  [1,1,0,3,1024,0,1,2,1025,0,1,2,2048,0,1,4326].forEach((v,i)=>d.setUint16(sc+72+i*2,v,L));
+  for(let i=0;i<w*h;i++)d.setFloat32(sc+104+i*4,elev[i],L);
+  return b;
+}
+function zip(files){ // zip tanpa kompresi
+  const T=new Uint32Array(256).map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
+  const crc=u=>{let c=-1;for(const x of u)c=T[(c^x)&255]^(c>>>8);return(c^-1)>>>0};
+  const en=new TextEncoder(),parts=[],cd=[];let off=0;
+  for(const f of files){
+    const nm=en.encode(f.n),c=crc(f.d),z=f.d.length,l=new DataView(new ArrayBuffer(30)),h=new DataView(new ArrayBuffer(46));
+    l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(12,33,true);l.setUint32(14,c,true);l.setUint32(18,z,true);l.setUint32(22,z,true);l.setUint16(26,nm.length,true);
+    h.setUint32(0,0x02014b50,true);h.setUint16(4,20,true);h.setUint16(6,20,true);h.setUint16(14,33,true);h.setUint32(16,c,true);h.setUint32(20,z,true);h.setUint32(24,z,true);h.setUint16(28,nm.length,true);h.setUint32(42,off,true);
+    parts.push(new Uint8Array(l.buffer),nm,f.d);cd.push(new Uint8Array(h.buffer),nm);off+=30+nm.length+z;
+  }
+  const cs=cd.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(e.buffer)],{type:'application/zip'});
+}
+/*END*/
+$('dg').onclick=()=>{
+  if(!mesh)return;st('Menyiapkan file .glb…');
+  new THREE.GLTFExporter().parse([mesh,water,mark],r=>{save(new Blob([r],{type:'model/gltf-binary'}),base0()+'.glb');st('File .glb diunduh.')},{binary:true});
+};
+$('do').onclick=()=>{
+  if(!mesh)return;st('Menyiapkan paket OBJ…');
+  const obj='mtllib terrain.mtl\nusemtl terrain\n'+new THREE.OBJExporter().parse(mesh);
+  ctx.canvas.toBlob(async b=>{
+    const e=new TextEncoder(),png=new Uint8Array(await b.arrayBuffer());
+    save(zip([{n:'terrain.obj',d:e.encode(obj)},{n:'terrain.mtl',d:e.encode('newmtl terrain\nKd 1 1 1\nmap_Kd terrain.png\n')},{n:'terrain.png',d:png}]),base0()+'_obj.zip');
+    st('Paket OBJ diunduh.');
+  });
+};
+$('dt').onclick=()=>{if(!mesh)return;save(new Blob([geotiff()],{type:'image/tiff'}),base0()+'_elevasi.tif');st('GeoTIFF diunduh (WGS84, meter; laut bernilai negatif).')};
+$('lc').onchange=()=>{$('cp').style.display=$('lc').checked?'':'none'};
+$('go').onclick=load;
+$('k').addEventListener('keydown',e=>{if(e.key==='Enter')load()});
+$('r').onchange=()=>{$('lb').disabled=$('r').value!=='1'};
+['lt','ls','lj','lb'].forEach(id=>$(id).onchange=ensure);
+$('ex').oninput=()=>{if(mesh)height();else $('ev').textContent=$('ex').value};
+$('ev').textContent=$('ex').value;
+load();
+</script>
+</body>
+</html>
